@@ -25,35 +25,50 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # Do not use android-actions/setup-android here.
-      # It is the action failing while searching for the old "tools" package.
+      - name: Locate Android SDK
+        shell: bash
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          if [ -z "$ANDROID_HOME" ]; then
+            echo "ERROR: Android SDK not found"
+            exit 1
+          fi
 
-      
       - name: Install Android SDK packages
         shell: bash
         run: |
           set -e
+
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)
+
           if [ -z "$SDKMANAGER" ]; then
             echo "ERROR: sdkmanager not found"
             exit 1
           fi
+
+          echo "Using SDK Manager: $SDKMANAGER"
+
           "$SDKMANAGER" --install \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0"
-            
 
       - name: Check ZIP file
+        shell: bash
         run: |
+          ls -lh
           test -f PhoneTVShare_Android_CloudBuild.zip
 
       - name: Extract Android project
+        shell: bash
         run: |
           mkdir -p extracted
           unzip -q PhoneTVShare_Android_CloudBuild.zip -d extracted
+
           test -f extracted/PhoneTVShare/android/settings.gradle
           test -f extracted/PhoneTVShare/android/app/build.gradle
+
+          echo "Android project found successfully"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -61,17 +76,25 @@ jobs:
           gradle-version: '8.9'
 
       - name: Build Android APK
+        shell: bash
         run: |
           gradle --no-daemon --stacktrace \
             -p extracted/PhoneTVShare/android \
             :app:assembleDebug
 
       - name: Verify APK
+        shell: bash
         run: |
-          test -f extracted/PhoneTVShare/android/app/build/outputs/apk/debug/app-debug.apk
-          ls -lh extracted/PhoneTVShare/android/app/build/outputs/apk/debug/app-debug.apk
+          APK="extracted/PhoneTVShare/android/app/build/outputs/apk/debug/app-debug.apk"
 
-      - name: Upload APK
+          if [ ! -f "$APK" ]; then
+            echo "ERROR: APK file not generated"
+            exit 1
+          fi
+
+          ls -lh "$APK"
+
+      - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
           name: PhoneTVShare-APK
