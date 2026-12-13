@@ -78,6 +78,13 @@ jobs:
           }
           EOF
 
+      - name: Fix ShareService Kotlin code
+        run: |
+          FILE="extracted/PhoneTVShare/android/app/src/main/java/com/example/phonetvshare/ShareService.kt"
+          sed -i 's|stream(session.parameters\["id"\]?.firstOrNull() ?: "")|stream(session.parameters["id"]?.firstOrNull() ?: "", session)|' "$FILE"
+          sed -i 's|private fun stream(id: String): Response {|private fun stream(id: String, session: IHTTPSession): Response {|' "$FILE"
+          grep -n 'stream(' "$FILE"
+          
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
