@@ -4,51 +4,70 @@ name: Build Phone TV Share APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - main
 
 permissions:
   contents: read
 
 jobs:
   build:
+    name: Build Android APK
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v5
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - name: Setup Java
-        uses: actions/setup-java@v5
+      - name: Set up Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
 
-      - name: Install SDK
+      - name: Install Android SDK packages
         run: |
           yes | sdkmanager --licenses
           sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Setup Gradle
+      - name: Check ZIP file
+        run: |
+          ls -la
+          test -f PhoneTVShare_Android_CloudBuild.zip
+
+      - name: Extract Android project
+        run: |
+          mkdir -p extracted
+          unzip -q PhoneTVShare_Android_CloudBuild.zip -d extracted
+          ls -la extracted/PhoneTVShare/android
+          test -f extracted/PhoneTVShare/android/settings.gradle
+          test -f extracted/PhoneTVShare/android/app/build.gradle
+
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Extract project
-        run: |
-          unzip -o PhoneTVShare_Android_CloudBuild.zip
-
-      - name: Build APK
+      - name: Build debug APK
         run: |
           gradle --no-daemon \
-          -p PhoneTVShare/android \
-          :app:assembleDebug
+            --stacktrace \
+            -p extracted/PhoneTVShare/android \
+            :app:assembleDebug
 
-      - name: Upload APK
+      - name: Verify APK
+        run: |
+          test -f extracted/PhoneTVShare/android/app/build/outputs/apk/debug/app-debug.apk
+          ls -lh extracted/PhoneTVShare/android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
           name: PhoneTVShare-APK
-          path: PhoneTVShare/android/app/build/outputs/apk/debug/app-debug.apk
+          path: extracted/PhoneTVShare/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
           
