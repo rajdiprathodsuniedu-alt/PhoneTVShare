@@ -25,39 +25,16 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Locate Android SDK
-        shell: bash
-        run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          if [ -z "$ANDROID_HOME" ]; then
-            echo "ERROR: Android SDK not found"
-            exit 1
-          fi
-
       - name: Install Android SDK packages
         shell: bash
         run: |
           set -e
-
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)
-
-          if [ -z "$SDKMANAGER" ]; then
-            echo "ERROR: sdkmanager not found"
-            exit 1
-          fi
-
-          echo "Using SDK Manager: $SDKMANAGER"
 
           "$SDKMANAGER" --install \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0"
-
-      - name: Check ZIP file
-        shell: bash
-        run: |
-          ls -lh
-          test -f PhoneTVShare_Android_CloudBuild.zip
 
       - name: Extract Android project
         shell: bash
@@ -68,7 +45,44 @@ jobs:
           test -f extracted/PhoneTVShare/android/settings.gradle
           test -f extracted/PhoneTVShare/android/app/build.gradle
 
-          echo "Android project found successfully"
+      - name: Fix Java and Kotlin compatibility
+        shell: bash
+        run: |
+          cat > extracted/PhoneTVShare/android/app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application'
+              id 'org.jetbrains.kotlin.android'
+          }
+
+          android {
+              namespace 'com.example.phonetvshare'
+              compileSdk 35
+
+              defaultConfig {
+                  applicationId 'com.example.phonetvshare'
+                  minSdk 26
+                  targetSdk 35
+                  versionCode 1
+                  versionName '1.0'
+              }
+
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+
+              kotlinOptions {
+                  jvmTarget = '17'
+              }
+          }
+
+          dependencies {
+              implementation 'org.nanohttpd:nanohttpd:2.3.1'
+              implementation 'androidx.documentfile:documentfile:1.0.1'
+          }
+          EOF
+
+          echo "Java and Kotlin targets set to 17"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -76,23 +90,15 @@ jobs:
           gradle-version: '8.9'
 
       - name: Build Android APK
-        shell: bash
         run: |
           gradle --no-daemon --stacktrace \
             -p extracted/PhoneTVShare/android \
             :app:assembleDebug
 
       - name: Verify APK
-        shell: bash
         run: |
-          APK="extracted/PhoneTVShare/android/app/build/outputs/apk/debug/app-debug.apk"
-
-          if [ ! -f "$APK" ]; then
-            echo "ERROR: APK file not generated"
-            exit 1
-          fi
-
-          ls -lh "$APK"
+          test -f extracted/PhoneTVShare/android/app/build/outputs/apk/debug/app-debug.apk
+          ls -lh extracted/PhoneTVShare/android/app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
