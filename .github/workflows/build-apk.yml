@@ -25,23 +25,34 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      # Do not use android-actions/setup-android here.
+      # It is the action failing while searching for the old "tools" package.
 
       - name: Install Android SDK packages
+        shell: bash
         run: |
-          sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
+          set -e
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)
+          if [ -z "$SDKMANAGER" ]; then
+            echo "ERROR: sdkmanager not found"
+            exit 1
+          fi
+          echo "Using: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses
+          "$SDKMANAGER" --install \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
 
       - name: Check ZIP file
         run: |
-          ls -la
           test -f PhoneTVShare_Android_CloudBuild.zip
 
       - name: Extract Android project
         run: |
           mkdir -p extracted
           unzip -q PhoneTVShare_Android_CloudBuild.zip -d extracted
-          ls -la extracted/PhoneTVShare/android
           test -f extracted/PhoneTVShare/android/settings.gradle
           test -f extracted/PhoneTVShare/android/app/build.gradle
 
@@ -50,10 +61,9 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build debug APK
+      - name: Build Android APK
         run: |
-          gradle --no-daemon \
-            --stacktrace \
+          gradle --no-daemon --stacktrace \
             -p extracted/PhoneTVShare/android \
             :app:assembleDebug
 
@@ -62,7 +72,7 @@ jobs:
           test -f extracted/PhoneTVShare/android/app/build/outputs/apk/debug/app-debug.apk
           ls -lh extracted/PhoneTVShare/android/app/build/outputs/apk/debug/app-debug.apk
 
-      - name: Upload installable APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: PhoneTVShare-APK
