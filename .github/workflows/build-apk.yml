@@ -30,23 +30,19 @@ jobs:
         run: |
           set -e
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)
-
           "$SDKMANAGER" --install \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0"
 
       - name: Extract Android project
-        shell: bash
         run: |
           mkdir -p extracted
           unzip -q PhoneTVShare_Android_CloudBuild.zip -d extracted
-
           test -f extracted/PhoneTVShare/android/settings.gradle
           test -f extracted/PhoneTVShare/android/app/build.gradle
 
       - name: Fix Java and Kotlin compatibility
-        shell: bash
         run: |
           cat > extracted/PhoneTVShare/android/app/build.gradle <<'EOF'
           plugins {
@@ -81,8 +77,6 @@ jobs:
               implementation 'androidx.documentfile:documentfile:1.0.1'
           }
           EOF
-
-          echo "Java and Kotlin targets set to 17"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
